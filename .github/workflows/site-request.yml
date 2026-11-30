@@ -35,7 +35,8 @@ jobs:
           branch_prefix: "request/"
           # 모델을 명시하지 않으면 Opus(1M 컨텍스트) 로 돌아 요청 하나에
           # $1~3 이 든다. 이 저장소의 일은 HTML 한 파일에서 문구를 바꾸고
-          # 섹션을 더하는 수준이라 Sonnet 으로 충분하고 비용이 1/5 이 된다.
+          # 섹션을 더하는 수준이라 Sonnet 으로 충분하다. 실측 비용은 절반쯤이었다
+          # (문구 한 줄 수정 Opus $0.22 -> Sonnet $0.10, docs/AUTOMATION.md).
           # 품질이 아쉬우면 저장소 변수 CLAUDE_MODEL 로 올릴 수 있다.
           # 턴 상한은 최악의 비용을 묶는 장치다. 모호한 요청일수록 끝없이
           # 다듬으려 드는데, 실제로 "더 예쁘게 뭔가 많이" 요청이 55턴 $2.79
@@ -158,7 +159,8 @@ jobs:
           ISSUE_URL: ${{ github.event.issue.html_url }}
         run: |
           npm install --no-audit --no-fund >/dev/null 2>&1 || true
-          node send-alert.mjs || true
+          # 알림 발송이 실패해도 잡 결과는 바꾸지 않되, 조용히 넘어가지 않고 실행 요약에 경고를 남긴다.
+          node send-alert.mjs || echo "::warning title=관리자 알림 메일 실패::send-alert.mjs 실패 (종료 코드 $?). 관리자에게 알림이 가지 않았습니다."
 
       # PR 이 없다 = Claude 가 요청을 이해하지 못했거나 만들지 못했다.
       # 여기서 아무것도 하지 않으면 요청자는 답을 영영 받지 못한다.
@@ -184,7 +186,8 @@ jobs:
             echo "::warning::질문 댓글이 없어 기본 문구로 보냅니다."
           fi
           npm install --no-audit --no-fund >/dev/null 2>&1 || true
-          QUESTION="$q" node send-question.mjs || true
+          # 발송 실패로 잡을 실패시키지는 않지만, 요청자가 질문을 못 받았다는 사실은 경고로 남긴다.
+          QUESTION="$q" node send-question.mjs || echo "::warning title=되묻는 메일 실패::send-question.mjs 실패 (종료 코드 $?). 요청자에게 질문이 가지 않았습니다."
 
       - name: 회신 메일 발송
         if: steps.merge.outputs.merged == 'true'
@@ -215,4 +218,5 @@ jobs:
         run: |
           node -e "process.exit(0)" 2>/dev/null || exit 0
           npm install --no-audit --no-fund >/dev/null 2>&1 || true
-          node send-alert.mjs || true
+          # 알림 발송이 실패해도 잡 결과는 바꾸지 않되, 조용히 넘어가지 않고 실행 요약에 경고를 남긴다.
+          node send-alert.mjs || echo "::warning title=관리자 알림 메일 실패::send-alert.mjs 실패 (종료 코드 $?). 관리자에게 알림이 가지 않았습니다."
