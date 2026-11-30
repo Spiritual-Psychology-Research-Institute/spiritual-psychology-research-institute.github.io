@@ -16,7 +16,8 @@ jobs:
       github.event.pull_request.merged == true &&
       contains(github.event.pull_request.body, 'Closes #')
     runs-on: ubuntu-latest
-    permissions: {}
+    permissions:
+      pull-requests: read # 바뀐 파일 목록을 읽기 위해서만
     steps:
       - name: 설정 여부 확인
         id: guard
@@ -45,10 +46,27 @@ jobs:
         working-directory: .github/scripts
         run: npm install --no-audit --no-fund
 
+      # 예전에는 CHANGED_FILES 를 넘기지 않아 사람이 머지한 경우 메일에
+      # "바뀐 파일: -" 로 나갔다. 목록을 못 가져와도 회신은 보내되 경고를 남긴다.
+      - name: 바뀐 파일 목록
+        id: files
+        if: steps.guard.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if files=$(gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[].filename' | tr '\n' ' '); then
+            echo "files=$files" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::바뀐 파일 목록을 가져오지 못했습니다. 회신 메일에는 '-' 로 나갑니다."
+          fi
+
       - name: 회신 메일 발송
         if: steps.guard.outputs.ready == 'true'
         working-directory: .github/scripts
         env:
+          CHANGED_FILES: ${{ steps.files.outputs.files }}
           MAIL_HOST: ${{ vars.SMTP_HOST || 'smtp.gmail.com' }}
           MAIL_USER: ${{ secrets.MAIL_USER }}
           MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}

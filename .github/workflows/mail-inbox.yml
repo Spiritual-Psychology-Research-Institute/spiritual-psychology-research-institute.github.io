@@ -107,4 +107,5 @@ jobs:
         run: |
           node -e "process.exit(0)" 2>/dev/null || exit 0
           npm install --no-audit --no-fund >/dev/null 2>&1 || true
-          node send-alert.mjs || true
+          # 알림 발송이 실패해도 잡 결과는 바꾸지 않되, 조용히 넘어가지 않고 실행 요약에 경고를 남긴다.
+          node send-alert.mjs || echo "::warning title=관리자 알림 메일 실패::send-alert.mjs 실패 (종료 코드 $?). 관리자에게 알림이 가지 않았습니다."
