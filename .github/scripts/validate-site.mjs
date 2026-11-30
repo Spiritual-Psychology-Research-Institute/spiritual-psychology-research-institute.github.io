@@ -3,7 +3,7 @@
 // 하나라도 실패하면 PR은 열린 채로 남고 자동 머지되지 않는다.
 import { execSync } from "node:child_process";
 import fs from "node:fs";
-import { ratios } from "./check-contrast.mjs";
+import { compareContrast } from "./check-contrast.mjs";
 
 const BASE = process.env.BASE_REF || "origin/main";
 const ALLOW = [/^index\.html$/, /^404\.html$/, /^docs\//];
@@ -52,27 +52,22 @@ if (fs.existsSync("index.html")) {
 // 3) 명도 대비 회귀. 절대 기준으로 막지 않는다 - 기존에도 미달 조합이 있어
 // 무관한 요청까지 전부 걸린다. "이번 변경으로 나빠졌는가" 만 본다.
 // 사람 리뷰 없이 배포되므로 색 변경의 부작용을 여기서 잡아야 한다.
+// 비교를 못 하면(예외, 토큰 소실) 통과시키지 않는다. 예전에는 예외를 "건너뜀" 으로
+// 적고 통과시켜, 검사가 안 돌았는데도 자동 머지될 수 있었다.
 if (fs.existsSync("index.html")) {
+  let beforeSrc = null;
   try {
-    const before = ratios(execSync(`git show ${BASE}:index.html`, { encoding: "utf8", maxBuffer: 32e6 }));
-    const after = ratios(fs.readFileSync("index.html", "utf8"));
-    let worse = 0, better = 0;
-    for (const [pair, a] of Object.entries(after)) {
-      const b = before[pair];
-      if (!b) continue;
-      const delta = a.ratio - b.ratio;
-      if (delta < -0.05) {
-        fail.push(`대비 악화: ${pair} ${b.ratio.toFixed(2)}:1 -> ${a.ratio.toFixed(2)}:1`);
-        worse += 1;
-      } else if (delta > 0.05) {
-        ok.push(`대비 개선: ${pair} ${b.ratio.toFixed(2)}:1 -> ${a.ratio.toFixed(2)}:1`);
-        better += 1;
-      }
-    }
-    if (!worse && !better) ok.push("대비 변화 없음");
+    beforeSrc = execSync(`git show ${BASE}:index.html`, { encoding: "utf8", maxBuffer: 32e6 });
   } catch (e) {
-    ok.push("대비 비교 건너뜀: " + String(e.message).slice(0, 80));
+    fail.push("대비 비교 실패: 기준 index.html 을 읽지 못했습니다 - " + String(e.message).slice(0, 80));
   }
+  if (beforeSrc !== null) {
+    const r = compareContrast(beforeSrc, fs.readFileSync("index.html", "utf8"));
+    fail.push(...r.fail);
+    ok.push(...r.ok);
+  }
+} else {
+  fail.push("index.html 이 없습니다.");
 }
 
 const report = [

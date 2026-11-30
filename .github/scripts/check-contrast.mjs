@@ -45,6 +45,44 @@ export const ratios = (src) => {
   return out;
 };
 
+// 변경 전/후 index.html 을 비교한다. validate-site.mjs 가 쓰고, 테스트가 직접 부른다.
+// 비교할 수 없는 경우(예외, 사라진 토큰)는 통과가 아니라 실패로 돌려준다 -
+// 이 검사는 자동 머지의 관문이므로 "모르면 막는다" 가 맞다.
+export const compareContrast = (beforeSrc, afterSrc) => {
+  const fail = [];
+  const ok = [];
+  try {
+    const before = ratios(beforeSrc);
+    const after = ratios(afterSrc);
+    if (Object.keys(before).length === 0) {
+      fail.push("대비 비교 불가: 기준(main) index.html 에서 색 토큰을 찾지 못했습니다.");
+      return { fail, ok };
+    }
+    let worse = 0, better = 0;
+    for (const [pair, b] of Object.entries(before)) {
+      const a = after[pair];
+      if (!a) {
+        fail.push(`대비 비교 불가: ${pair} 토큰이 사라졌거나 #hex 가 아닙니다 (이전 ${b.ratio.toFixed(2)}:1)`);
+        continue;
+      }
+      const delta = a.ratio - b.ratio;
+      if (!Number.isFinite(delta)) {
+        fail.push(`대비 비교 불가: ${pair} 값을 계산할 수 없습니다 (${b.hex} -> ${a.hex})`);
+      } else if (delta < -0.05) {
+        fail.push(`대비 악화: ${pair} ${b.ratio.toFixed(2)}:1 -> ${a.ratio.toFixed(2)}:1`);
+        worse += 1;
+      } else if (delta > 0.05) {
+        ok.push(`대비 개선: ${pair} ${b.ratio.toFixed(2)}:1 -> ${a.ratio.toFixed(2)}:1`);
+        better += 1;
+      }
+    }
+    if (!worse && !better && !fail.length) ok.push("대비 변화 없음");
+  } catch (e) {
+    fail.push("대비 비교 실패 (검사를 못 했으므로 머지하지 않음): " + String(e && e.message).slice(0, 120));
+  }
+  return { fail, ok };
+};
+
 // 직접 실행하면 현재 상태를 표로 출력한다.
 // (경로 정규화에 역슬래시 리터럴을 쓰지 않으려고 파일명으로 판별한다)
 if ((process.argv[1] || "").endsWith("check-contrast.mjs")) {
