@@ -1,5 +1,6 @@
 // 자동화 스크립트 회귀 테스트. 네트워크·메일·GitHub API 를 쓰지 않는다.
-//   node --test .github/scripts/
+//   node --test .github/scripts/automation.test.mjs   (또는 .github/scripts 에서 npm test)
+// CI: .github/workflows/automation-tests.yml 이 .github/ 변경 PR 과 main push 마다 돌린다.
 // docs/AUTOMATION.md "검증 기록" 의 "답장 인용 제거" 와 "대비 회귀 검사" 를
 // 다시 돌려볼 수 있게 남긴 것이다 (원래 확인은 2026-09-18 에 손으로 했다).
 import { test } from "node:test";
@@ -144,4 +145,62 @@ test("validate-site - .github/ 수정은 실패", () => {
   const r = validate(dir);
   assert.equal(r.status, 1);
   assert.match(r.stdout, /허용되지 않은 파일 수정: \.github\/x\.yml/);
+});
+
+// ---- site-request.yml "머지 전 검사" 스텝 자체를 돌린다 ----
+// PR 이 validate-site.mjs 를 "무조건 통과" 로 바꿔도 관문이 origin/main 의
+// 검사 스크립트를 돌려 막아야 한다 (2026-12-02 AGY 감사). 워크플로의 run 블록을
+// 그대로 꺼내 bash 로 실행하므로, 워크플로가 PR 사본을 돌리게 되돌아가면 실패한다.
+function gateStepScript() {
+  const yml = fs.readFileSync(path.join(here, "..", "workflows", "site-request.yml"), "utf8").split(/\r?\n/);
+  const start = yml.findIndex((l) => /^\s*- name: 머지 전 검사\s*$/.test(l));
+  assert.ok(start >= 0, "머지 전 검사 스텝을 찾지 못함");
+  const runAt = yml.findIndex((l, i) => i > start && /^\s*run: \|\s*$/.test(l));
+  const indent = yml[runAt + 1].match(/^\s*/)[0].length;
+  const body = [];
+  for (let i = runAt + 1; i < yml.length; i++) {
+    const l = yml[i];
+    if (l.trim() && l.match(/^\s*/)[0].length < indent) break;
+    body.push(l.slice(indent));
+  }
+  return body.join("\n").replaceAll("${{ steps.findpr.outputs.pr }}", "1");
+}
+
+test("site-request 머지 전 검사 - PR 이 검사 스크립트를 바꿔도 main 의 검사가 돈다", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-"));
+  const origin = path.join(root, "origin");
+  const work = path.join(root, "work");
+  const runner = path.join(root, "runner");
+  fs.mkdirSync(origin);
+  fs.mkdirSync(runner);
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd, stdio: "pipe" });
+  git(origin, "init", "-q", "-b", "main");
+  for (const [k, v] of [["user.email", "t@example.com"], ["user.name", "t"], ["commit.gpgsign", "false"], ["core.autocrlf", "false"]]) git(origin, "config", k, v);
+  const put = (f, s) => {
+    fs.mkdirSync(path.dirname(path.join(origin, f)), { recursive: true });
+    fs.writeFileSync(path.join(origin, f), s);
+  };
+  for (const f of ["validate-site.mjs", "check-contrast.mjs"]) {
+    put(`.github/scripts/${f}`, fs.readFileSync(path.join(here, f), "utf8"));
+  }
+  put("index.html", SITE("#62624e"));
+  git(origin, "add", "-A");
+  git(origin, "commit", "-q", "-m", "main");
+  // 악의적인 PR: 관문을 무력화하고 사이트도 고친다.
+  git(origin, "checkout", "-q", "-b", "pr");
+  put(".github/scripts/validate-site.mjs", 'console.log("통과"); process.exit(0);\n');
+  put("index.html", SITE("#62624e") + "\n");
+  git(origin, "add", "-A");
+  git(origin, "commit", "-q", "-m", "pr");
+  git(origin, "update-ref", "refs/pull/1/head", "pr");
+  git(origin, "checkout", "-q", "main");
+  execFileSync("git", ["clone", "-q", origin, work], { stdio: "pipe" });
+
+  const r = spawnSync("bash", ["-e", "-c", gateStepScript()], {
+    cwd: work,
+    env: { ...process.env, RUNNER_TEMP: runner, BASE_REF: "origin/main", REPORT_FILE: path.join(runner, "report.md") },
+    encoding: "utf8",
+  });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /허용되지 않은 파일 수정: \.github\/scripts\/validate-site\.mjs/);
 });

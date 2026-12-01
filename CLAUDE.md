@@ -21,7 +21,7 @@ open index.html                 # open directly in a browser
 python3 -m http.server 8000     # or serve statically, then visit localhost:8000
 ```
 
-There is nothing to build or lint for the site. Changes to `index.html` are the deliverable. The automation helpers have offline tests: `node --test .github/scripts/automation.test.mjs`.
+There is nothing to build or lint for the site. Changes to `index.html` are the deliverable. The automation helpers have offline tests: `node --test .github/scripts/automation.test.mjs` (CI runs them via `.github/workflows/automation-tests.yml` on PRs/pushes that touch `.github/`).
 
 ## Deploy
 

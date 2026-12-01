@@ -16,7 +16,8 @@ const {
 } = process.env;
 
 if (!MAIL_USER || !MAIL_PASSWORD || !REPLY_TO_EMAIL) {
-  console.log("메일 설정이 없어 건너뜁니다.");
+  // ::warning:: 으로 찍어야 Actions 실행 요약에 드러난다. 그냥 로그면 조용히 묻힌다.
+  console.log("::warning title=되묻는 메일 건너뜀::메일 설정(MAIL_USER/MAIL_PASSWORD/REPLY_TO_EMAIL)이 없어 요청자에게 질문을 보내지 않았습니다.");
   process.exit(0);
 }
 
