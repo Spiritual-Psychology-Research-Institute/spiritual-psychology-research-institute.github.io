@@ -1,0 +1,28 @@
+# 자동화 스크립트 회귀 테스트를 CI 에서 돌린다.
+# 예전에는 테스트가 있어도 손으로만 돌려 아무도 돌리지 않을 수 있었다
+# (2026-12-02 AGY 감사에서 지적). 네트워크·메일·비밀 값을 쓰지 않는다.
+name: 자동화 스크립트 테스트
+
+on:
+  pull_request:
+    paths:
+      - ".github/**"
+  push:
+    branches: [main]
+    paths:
+      - ".github/**"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: node --test
+        working-directory: .github/scripts
+        run: npm test

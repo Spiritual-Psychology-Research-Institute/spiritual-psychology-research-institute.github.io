@@ -3,6 +3,9 @@
   "private": true,
   "type": "module",
   "description": "CI-only helpers for the email->PR pipeline. Not shipped to the site.",
+  "scripts": {
+    "test": "node --test automation.test.mjs"
+  },
   "dependencies": {
     "imapflow": "^2.0.5",
     "mailparser": "^3.9.28",

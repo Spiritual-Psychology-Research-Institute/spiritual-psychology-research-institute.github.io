@@ -108,9 +108,15 @@ jobs:
           BASE_REF: origin/main
           REPORT_FILE: ${{ runner.temp }}/report.md
         run: |
+          # 검사 스크립트는 PR 브랜치가 아니라 origin/main 에서 꺼내 돌린다.
+          # PR 쪽 사본을 돌리면 PR 이 validate-site.mjs 를 고쳐 관문을 스스로
+          # 통과시킬 수 있다 (2026-12-02 AGY 감사에서 지적, 수정).
+          gate="${RUNNER_TEMP:-/tmp}/gate"
+          rm -rf "$gate" && mkdir -p "$gate"
+          git archive origin/main .github/scripts | (cd "$gate" && tar -x)
           git fetch origin "pull/${{ steps.findpr.outputs.pr }}/head:pr-branch"
           git checkout pr-branch
-          node .github/scripts/validate-site.mjs
+          node "$gate/.github/scripts/validate-site.mjs"
 
       - name: 검사 통과 - 자동 머지
         id: merge
